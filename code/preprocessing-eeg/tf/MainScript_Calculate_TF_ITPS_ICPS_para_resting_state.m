@@ -67,7 +67,7 @@ rmpath(['/home/data/NDClab/tools/lab-devOps/scripts/MADE_pipeline_standard/eegla
 %%
 %%%%% Information about dataset and analysis procedures %%%%%%
 %5. Number of channels
-nbchan = 64;
+nbchan = 32;
 
 %6. What kind of data? Resting State or Event-Related Data
 RestorEvent = 0; %1 = rest, 0 = event
@@ -103,12 +103,12 @@ condition_to_compute
 %'stim_ns_i_1',...
 %'stim_ns_c_1',...
 %}; % resp_i_0 = incong error stim; resp_i_1 = incong correct response
-
+trim_dur_ms = 1500; % keep middle 1.5 s (750 ms trimmed from each edge of 3 s epoch) SPECIFIC FOR STIM PROJECT
 %8. Minimum number of trials to analyze
-mintrialnum = 6; %If the participant does not have enough trials in a condition based on this cutoff, a "notenoughdata.mat" file will be saved into save_location.
+mintrialnum = 20; %If the participant does not have enough trials in a condition based on this cutoff, a "notenoughdata.mat" file will be saved into save_location.
 
 %9. Would you like to baseline correct your data? NOTE: ICPS calculated over time will not be baseline corrected.
-BaselineCorrect = 1; %1=Yes, 0=No
+BaselineCorrect = 0; %1=Yes, 0=No
 
 %10. What time period would you like to use to baseline correct
 BaselineTime = [-400 -200];
@@ -135,7 +135,7 @@ range_cycles = [3 10]; % wavelet cycles: min 3 max 10
 %%%%% Questions about phase-based measures %%%%%
 
 %14. Would you like to calculate inter-trial phase synchrony (ITPS) in addition to TF?
-ITPS_calc = 1; %(1=yes,0=no)
+ITPS_calc = 0; %(1=yes,0=no)
 
 %15. Would you like to subsample trials? This is recommended for event-related paradigms, 
 % especially when there are uneven numbers of trials in conditions. 
@@ -149,7 +149,7 @@ NumTrialsPulled = 20;
 NumSubsamples = 100; %
 
 %16. Would you like to calculate inter-channel phase synchrony (ICPS or wPLI) in addition to TF?
-ICPS_calc = 1; %(1=yes,0=no) 
+ICPS_calc = 0; %(1=yes,0=no) 
 
 %17. Select which connectivity measures to run (set both to 1 to run both)
 Compute_ICPS = 1; % Coherence
@@ -158,15 +158,18 @@ Compute_wPLI = 1; % Weighted Phase Lag Index
 %18. Inter-channel phase synchrony over trials or connectivity over time?
 % Kia: over trials results in a frequency by time matrix and over time
 % results in a frequency by trials, which removes the time dimension. 
-TimeOrTrials = 1; %0 = over time, 1 = over trials
+TimeOrTrials = 2; %0 = over time, 1 = over trials, 2 = a specific customized version of over-time connectivity for resting state overlapping epochs added for STIM project
 % NOTE: over time calculations will not be able to be subsampled or
 % baseline corrected
 
 %19. Type of Connectivity to compute 
 ConnectType = 1; %(0= all-to-all connectivity; 1=seed-based connectivity)
 %If seed based, choose seed and which electrodes to compute connectivity:
-Seed = '2';
-Elecs4Connect = { '18' '19'};
+Seed = 'Fz';
+Elecs4Connect = {'Fp1', 'Fz', 'F3', 'F7', 'FT9', 'FC5', 'FC1', 'C3', 'T7', ...
+           'TP9', 'CP5', 'CP1', 'Pz', 'P3', 'P7', 'O1', 'Oz', 'O2', ...
+           'P4', 'P8', 'TP10', 'CP6', 'EOG', 'Cz', 'C4', 'T8', ...
+           'FT10', 'FC6', 'FC2', 'F4', 'F8', 'Fp2'};;
 
 % 20. Create List of subjects to loop through
 subnum = dir([data_location filesep '*.set']); % Use regex to find your files 
@@ -240,9 +243,7 @@ parfor sub=1:length(subject_list)
     
     % EEG = pop_editeventfield(EEG, 'indices',  strcat('1:', int2str(length(EEG.event))), 'Condition', 'NaN');
     EEG = eeg_checkset(EEG);
-    
-    for t=1:length(EEG.event)
- 
+     
     %Downsample to 250Hz
     EEG = pop_resample(EEG, 250);
     EEG = eeg_checkset(EEG);
@@ -1465,21 +1466,26 @@ parfor sub=1:length(subject_list)
                                     if TimeOrTrials == 0 %over time
                                         if ConnectType == 0 % all-to-all
                                             %over time, all-to-all
-                                            wPLI_all       = zeros(size(data, 1), size(data, 3), size(data, 4), size(data, 4));
+                                            wPLI_all = zeros(size(data, 1), size(data, 3), size(data, 4), size(data, 4));
                                         elseif ConnectType == 1 % seed-based
                                             %over time, seed-based
-                                            wPLI_all       = zeros(size(data, 1), size(data, 3), length(Elecs4Connect));
+                                            wPLI_all = zeros(size(data, 1), size(data, 3), length(Elecs4Connect));
                                         end
                                     elseif TimeOrTrials ==1 %over trials
                                         if ConnectType == 0 % all-to-all
                                             %over trials, all-to-all
-                                            wPLI_all       = zeros(size(data, 1), size(data, 2), size(data, 4), size(data, 4));
+                                            wPLI_all = zeros(size(data, 1), size(data, 2), size(data, 4), size(data, 4));
                                         elseif ConnectType == 1 % seed-based
                                             %over trials, seed-based
-                                            wPLI_all       = zeros(size(data, 1), size(data, 2), length(Elecs4Connect));
+                                            wPLI_all = zeros(size(data, 1), size(data, 2), length(Elecs4Connect));
                                         end
-                                    end
-                                    
+                                    elseif TimeOrTrials == 2 % pooled over middle time window & trials (collapsed time)
+                                        if ConnectType == 0 % all-to-all: freq x chan x chan
+                                            wPLI_all = zeros(size(data, 1), size(data, 4), size(data, 4));
+                                        elseif ConnectType == 1 % seed-based: freq x non-seed chan
+                                            wPLI_all = zeros(size(data, 1), length(Elecs4Connect));
+					end
+                                    end    
                                     %% Connectivity Computations
                                     %%Compute all-to-all connectivity
                                     if ConnectType == 0 % all-to-all
@@ -1547,7 +1553,50 @@ parfor sub=1:length(subject_list)
                                                     end %end second loop through channels
                                                 end %end first loop through channels
                                             end %end if subsampling
-                                        end %end if time or trials
+                                        elseif TimeOrTrials == 2 % pooled middle 1.5 s x trials, collapsed over time
+                                            fprintf('\n\n\n*** Calculating pooled wPLI (all-to-all) for subject %d (%s) ***\n\n\n', sub, subject);
+                                            t_mid = (cond_EEG.times(1) + cond_EEG.times(end)) / 2;
+                                            trim_idx = (cond_EEG.times >= (t_mid - trim_dur_ms/2)) & ...
+                                            (cond_EEG.times <= (t_mid + trim_dur_ms/2));
+                                            trimmed_time = cond_EEG.times(trim_idx);
+
+                                            nFreq   = size(data, 1);
+                                            nTrials = size(data, 3);
+                                            nChan   = size(data, 4);
+
+                                            if Subsample == 1
+                                                wPLI_subsamples = zeros(NumSubsamples, nFreq, nChan, nChan);
+                                        
+                                                % Start subsampling (same loop structure as existing TimeOrTrials == 1)
+                                                for samp = 1:NumSubsamples
+                                                    fprintf('\n\n\n*** Calculating pooled wPLI for subject %d (%s) subsample %d ***\n\n\n', sub, subject, samp);
+                                                    crossspecden = []; crossspecden_imag = []; subtrials = []; crossspecden_imag_temp = [];
+                                                    weighted_phaselagidx_temp = zeros(nFreq, nChan, nChan);
+                                        
+                                                    for chani = 1:nChan
+                                                        for chanj = chani:nChan
+                                                            % 1) Full 3 s cross-spectral density BEFORE trimming
+                                                            crossspecden      = squeeze(data(:,:,:,chani) .* conj(data(:,:,:,chanj)));
+                                                            crossspecden_imag = imag(crossspecden);
+                                        
+                                                            % 2) Trim to middle 1.5 s
+                                                            csd_imag_trim = crossspecden_imag(:, trim_idx, :);
+                                        
+                                                            % 3) Subsample trials, pool (trimmed time x subsampled trials), compute wPLI once per freq
+                                                            subtrials              = randsample(1:nTrials, NumTrialsPulled, false);
+                                                            crossspecden_imag_temp = csd_imag_trim(:, :, subtrials);
+                                                            im_pooled              = reshape(crossspecden_imag_temp, nFreq, []);
+                                        
+                                                            val = abs(mean(abs(im_pooled) .* sign(im_pooled), 2)) ./ mean(abs(im_pooled), 2);
+                                                            weighted_phaselagidx_temp(:, chani, chanj) = val;
+                                                            weighted_phaselagidx_temp(:, chanj, chani) = val;
+                                                        end
+                                                    end
+                                                    wPLI_subsamples(samp, :, :, :) = weighted_phaselagidx_temp;
+                                                end
+                                                wPLI_all = permute(mean(wPLI_subsamples, 1), [2 3 4 1]); % [nFreq x nChan x nChan]
+
+					end %end if time or trials
                                         
                                         %Baseline Correct, Downsample, and Save Data
                                         if TimeOrTrials == 0 %over time does not baseline correct or downsample
@@ -1700,7 +1749,21 @@ parfor sub=1:length(subject_list)
                                                     end %end if downsampling
                                                 end %end if resting or event
                                             end %end if you want baseline correction
-                                        end %end over time or trials                                        
+                                        elseif TimeOrTrials == 2 % collapsed over time: no baseline correction or downsampling
+                                            save_data = [save_location, wpli_output_dir, filesep, ...
+                                                 subject(1:end-4), DatasetName, '_wPLI_pooled_middle1500ms_condition_', Conds{cond}];
+                                            parsave(save_data, ...
+                                            'wPLI_all', wPLI_all, ...
+                                            'frequency', frequency, ...
+                                            'trimmed_time', trimmed_time, ...
+                                            'channel_location', channel_location, ...
+                                            'Seed', Seed, ...
+                                            'Elecs4Connect', Elecs4Connect, ...
+                                            'NumTrialsPulled', NumTrialsPulled, ...
+                                            'NumSubsamples', NumSubsamples, ...
+                                            'nTrials', nTrials);
+                                        
+					end %end over time or trials                                        
 %SEED-BASED
                                     elseif ConnectType == 1 
                                         if TimeOrTrials== 0 % over time
@@ -1879,7 +1942,63 @@ parfor sub=1:length(subject_list)
                                                     wPLI_all(:,:,chanj) = weighted_phaselagidx_seed;
                                                 end % end loop through channels
                                             end % end if subsampling statement
-                                        end % end if time or trials
+                                        elseif TimeOrTrials == 2 % pooled middle 1.5 s x trials, collapsed over time
+                                            fprintf('\n\n\n*** Calculating pooled wPLI (seed-based) for subject %d (%s) ***\n\n\n', sub, subject);
+
+                                            % Resolve channel indices once
+                                            Seed_idx = find(strcmp({EEG.chanlocs.labels}, Seed));
+                                            if isempty(Seed_idx)
+                                                error('Seed channel "%s" not found in dataset.', Seed);
+                                            end
+                                            Elecs_idx = zeros(1, length(Elecs4Connect));
+                                            for i = 1:length(Elecs4Connect)
+                                                idx = find(strcmp({EEG.chanlocs.labels}, Elecs4Connect{i}));
+                                                if isempty(idx)
+                                                    error('Channel "%s" from Elecs4Connect was not found in dataset.', Elecs4Connect{i});
+                                                end
+                                                Elecs_idx(i) = idx;
+                                            end
+
+                                            % Identify middle 1.5 s indices (works regardless of epoch t0 offset)
+                                            t_mid = (cond_EEG.times(1) + cond_EEG.times(end)) / 2;
+                                            trim_idx = (cond_EEG.times >= (t_mid - trim_dur_ms/2)) & ...
+                                               (cond_EEG.times <= (t_mid + trim_dur_ms/2));
+                                            trimmed_time = cond_EEG.times(trim_idx);
+
+                                            nFreq   = size(data, 1);
+                                            nTrials = size(data, 3);
+                                            nElecs  = length(Elecs4Connect);
+
+                                            if Subsample == 1
+                                                wPLI_subsamples = zeros(NumSubsamples, nFreq, nElecs);
+                                        
+                                                % Start subsampling (same loop structure as existing TimeOrTrials == 1)
+                                                for samp = 1:NumSubsamples
+                                                    fprintf('\n\n\n*** Calculating pooled wPLI for subject %d (%s) subsample %d ***\n\n\n', sub, subject, samp);
+                                                    crossspecden = []; crossspecden_imag = []; subtrials = []; crossspecden_imag_temp = [];
+                                                    wPLI_ch = zeros(nFreq, nElecs);
+                                        
+                                                    for chanj = 1:nElecs
+                                                        % 1) Full 3 s cross-spectral density BEFORE trimming
+                                                        crossspecden      = squeeze(data(:,:,:,Seed_idx) .* conj(data(:,:,:,Elecs_idx(chanj))));
+                                                        crossspecden_imag = imag(crossspecden);
+                                        
+                                                        % 2) Trim to middle 1.5 s
+                                                        csd_imag_trim = crossspecden_imag(:, trim_idx, :);
+                                        
+                                                        % 3) Subsample trials, pool (trimmed time x subsampled trials), compute wPLI once per freq
+                                                        subtrials              = randsample(1:nTrials, NumTrialsPulled, false);
+                                                        crossspecden_imag_temp = csd_imag_trim(:, :, subtrials);
+                                                        im_pooled              = reshape(crossspecden_imag_temp, nFreq, []);
+                                        
+                                                        wPLI_ch(:, chanj) = abs(mean(abs(im_pooled) .* sign(im_pooled), 2)) ./ mean(abs(im_pooled), 2);
+                                                    end
+                                                    wPLI_subsamples(samp, :, :) = wPLI_ch;
+                                                end
+                                                % Average over subsamples -> [nFreq x nElecs] (stays 2D even if nElecs == 1)
+                                                wPLI_all = permute(mean(wPLI_subsamples, 1), [2 3 1]);
+
+					end % end if time or trials
                                         
                                         % Baseline Correct, Downsample, and Save Data
                                         if TimeOrTrials == 0 %over time does not baseline correct or downsample
@@ -2034,7 +2153,21 @@ parfor sub=1:length(subject_list)
                                                     end %end if downsampling
                                                 end %end if resting or event
                                             end %end if you want baseline correction
-                                        end %end if time or trials
+                                        elseif TimeOrTrials == 2 % collapsed over time: no baseline correction or downsampling
+                                            save_data = [save_location, wpli_output_dir, filesep, ...
+                                                 subject(1:end-4), DatasetName, '_wPLI_pooled_middle1500ms_condition_', Conds{cond}];
+                                            parsave(save_data, ...
+                                            'wPLI_all', wPLI_all, ...
+                                            'frequency', frequency, ...
+                                            'trimmed_time', trimmed_time, ...
+                                            'channel_location', channel_location, ...
+                                            'Seed', Seed, ...
+                                            'Elecs4Connect', Elecs4Connect, ...
+                                            'NumTrialsPulled', NumTrialsPulled, ...
+                                            'NumSubsamples', NumSubsamples, ...
+                                            'nTrials', nTrials);
+
+					end %end if time or trials
                                     end %end if connectivity type loops
                                     wPLI_all=[]; %blank out matrix when done
                                 end
