@@ -149,10 +149,10 @@ NumTrialsPulled = 20;
 NumSubsamples = 100; %
 
 %16. Would you like to calculate inter-channel phase synchrony (ICPS or wPLI) in addition to TF?
-ICPS_calc = 0; %(1=yes,0=no) 
+ICPS_calc = 1; %(1=yes,0=no) 
 
 %17. Select which connectivity measures to run (set both to 1 to run both)
-Compute_ICPS = 1; % Coherence
+Compute_ICPS = 0; % Coherence
 Compute_wPLI = 1; % Weighted Phase Lag Index
 
 %18. Inter-channel phase synchrony over trials or connectivity over time?
@@ -1595,10 +1595,10 @@ parfor sub=1:length(subject_list)
                                                     wPLI_subsamples(samp, :, :, :) = weighted_phaselagidx_temp;
                                                 end
                                                 wPLI_all = permute(mean(wPLI_subsamples, 1), [2 3 4 1]); % [nFreq x nChan x nChan]
-
-					end %end if time or trials
-                                        
-                                        %Baseline Correct, Downsample, and Save Data
+					    end % end if Subsample
+					end % end if TimeOrTrials (all-to-all wPLI computation)
+                                       
+				       	%Baseline Correct, Downsample, and Save Data
                                         if TimeOrTrials == 0 %over time does not baseline correct or downsample
                                             if RestorEvent==1 % rest
                                                 %save out trial averaged and no baseline corrected wPLI data for this subject
@@ -1997,9 +1997,9 @@ parfor sub=1:length(subject_list)
                                                 end
                                                 % Average over subsamples -> [nFreq x nElecs] (stays 2D even if nElecs == 1)
                                                 wPLI_all = permute(mean(wPLI_subsamples, 1), [2 3 1]);
+					    end % end if Subsample
+					end % end if TimeOrTrials (seed-based wPLI computation)
 
-					end % end if time or trials
-                                        
                                         % Baseline Correct, Downsample, and Save Data
                                         if TimeOrTrials == 0 %over time does not baseline correct or downsample
                                             if RestorEvent==1
